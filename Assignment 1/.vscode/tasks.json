@@ -1,0 +1,32 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Format C++ (Allman)",
+            "type": "shell",
+            "command": "C:/msys2/mingw64/bin/clang-format.exe",
+            "args": [
+                "-i",
+                "${workspaceFolder}/*.cpp"
+            ]
+        },
+        {
+            "label": "Build SFML App",
+            "type": "shell",
+            "command": "C:/MSYS2/mingw64/bin/g++.exe",
+            "args": [
+                "-g",
+                "main.cpp",
+                "-o",
+                "${workspaceFolder}/app.exe",
+                "-lsfml-graphics",
+                "-lsfml-window",
+                "-lsfml-system"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": false
+            }
+        },
+    ]
+}
