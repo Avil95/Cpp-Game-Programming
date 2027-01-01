@@ -1,40 +1,217 @@
 #include <SFML/Graphics.hpp>
+#include <fstream>
 #include <iostream>
+#include <list>
+#include <sstream>
+
+enum shapeTag
+{
+    Rect,
+    Circle
+};
+
+struct myFont
+{
+    sf::Font fontData;
+    uint32_t size;
+    sf::Color color;
+};
+
+struct myShape
+{
+    sf::Text label;
+    sf::Vector2f vel;
+    shapeTag type;
+
+    myShape(shapeTag t, const myFont &f) : type(t), label(f.fontData)
+    {
+        label.setCharacterSize(f.size);
+        label.setFillColor(f.color);
+        label.setOutlineColor(f.color);
+    }
+    virtual sf::Shape &getSFMLShape() = 0;
+    virtual ~myShape() = default;
+};
+
+struct myRect : myShape
+{
+    sf::RectangleShape rect;
+    myRect(sf::Vector2f size, const myFont &f)
+        : myShape(shapeTag::Rect, f), rect(size)
+    {
+    }
+    sf::Shape &getSFMLShape() override { return rect; }
+};
+
+struct myCircle : myShape
+{
+    sf::CircleShape circle;
+    myCircle(float radius, const myFont &f)
+        : myShape(shapeTag::Circle, f), circle(radius)
+    {
+    }
+    sf::Shape &getSFMLShape() override { return circle; }
+};
+
+std::list<std::vector<std::string>> readConfig()
+{
+    std::list<std::vector<std::string>> configs;
+
+    std::string configFilename = "Assignment 1/config.txt";
+    std::ifstream file(configFilename);
+    if (!file.is_open())
+    {
+        std::cerr << configFilename << " did not open correctly" << std::endl;
+        return configs;
+    }
+
+    std::string line;
+    while (std::getline(file, line))
+    {
+        std::vector<std::string> lineVec;
+        std::istringstream linestream(line);
+        std::string word;
+        while (linestream >> word)
+        {
+            lineVec.push_back(word);
+        }
+        // for (auto token : lineVec)
+        // {
+        //     std::cout << token << " ";
+        // }
+        // std::cout << "\n";
+        if (lineVec[0] == "Window")
+        {
+            configs.push_front(std::move(lineVec));
+        }
+        else if ((lineVec[0] == "Font") && !configs.empty())
+        {
+            configs.insert(std::next(configs.begin()), std::move(lineVec));
+        }
+        else
+        {
+            configs.push_back(std::move(lineVec));
+        }
+    }
+    return configs;
+}
+
+std::vector<std::shared_ptr<myShape>>
+initShapesVec(std::list<std::vector<std::string>>::iterator &config,
+              std::list<std::vector<std::string>> &configs, const myFont &f)
+{
+    std::vector<std::shared_ptr<myShape>> shapesVec;
+    for (; config != configs.end(); ++config)
+    {
+        std::string shapeType = config->at(0);
+        std::string shapeName = config->at(1);
+        sf::Vector2f initPos = {std::stof(config->at(2)),
+                                std::stof(config->at(3))};
+        sf::Vector2f initVel = {std::stof(config->at(4)),
+                                std::stof(config->at(5))};
+        sf::Color color(stoi(config->at(6)), stoi(config->at(7)),
+                        stoi(config->at(8)), 255);
+        if (shapeType == "Rectangle")
+        {
+            sf::Vector2f sizeRect = {std::stof(config->at(9)),
+                                     std::stof(config->at(10))};
+            auto rect = std::make_shared<myRect>(sizeRect, f);
+            rect->getSFMLShape().setPosition(initPos);
+            rect->label.setString(shapeName);
+            rect->vel = initVel;
+            rect->getSFMLShape().setFillColor(color);
+            shapesVec.push_back(rect);
+        }
+        else if (shapeType == "Circle")
+        {
+            float radius = std::stof(config->at(9));
+            auto circle = std::make_shared<myCircle>(radius, f);
+            circle->getSFMLShape().setPosition(initPos);
+            circle->label.setString(shapeName);
+            circle->vel = initVel;
+            circle->getSFMLShape().setFillColor(color);
+            shapesVec.push_back(circle);
+        }
+        else
+        {
+            std::cerr << "Bad arguments: " << shapeType
+                      << " is not a Rectangle or a Circle." << "\n";
+            exit(-1);
+        }
+    }
+    return shapesVec;
+}
+
+void updateShapes(std::vector<std::shared_ptr<myShape>> &shapesVec,
+                  sf::RenderWindow &window)
+{
+    for (auto shape : shapesVec)
+    {
+        // position and wall collision math
+        sf::Vector2f oldPos = shape->getSFMLShape().getPosition();
+        sf::Vector2f shapeSize = shape->getSFMLShape().getLocalBounds().size;
+        sf::Vector2f newPos = oldPos + shape->vel;
+        if (!(newPos.x >= 0 &&
+              newPos.x <= (window.getSize().x - 1 - shapeSize.x)))
+        {
+            shape->vel.x *= -1;
+        }
+        if (!(newPos.y >= 0 &&
+              newPos.y <= (window.getSize().y - 1 - shapeSize.y)))
+        {
+            shape->vel.y *= -1;
+        }
+        shape->getSFMLShape().move(shape->vel);
+        sf::Vector2f updatedPos = shape->getSFMLShape().getPosition();
+
+        // text positioning
+        sf::FloatRect labelbounds = shape->label.getLocalBounds();
+        shape->label.setPosition({updatedPos.x - labelbounds.size.x / 2 +
+                                      shapeSize.x / 2 - labelbounds.position.x,
+                                  updatedPos.y - labelbounds.size.y / 2 +
+                                      shapeSize.y / 2 -
+                                      labelbounds.position.y});
+    }
+}
+
+void renderShapes(std::vector<std::shared_ptr<myShape>> &shapesVec,
+                  sf::RenderWindow &window, const myFont &font)
+{
+    window.clear();              // clear to recreate/redraw from scratch
+    for (auto shape : shapesVec) // draw our shapes
+    {
+        window.draw(shape->getSFMLShape());
+        window.draw(shape->label);
+    }
+    window.display(); // display the window.
+}
 
 int main(int argc, char *argv[])
 {
-    // create a new window of size 400 by 400 pixels
-    // top-left of the window is (0,0) and bottom-right is (w,h)
-    const int wWidth = 640;
-    const int wHeight = 480;
-    sf::RenderWindow window(sf::VideoMode({wWidth, wHeight}), "SFML works!");
+    // read the configs from a file
+    std::list<std::vector<std::string>> configs = readConfig();
 
-    // let's make a shape that we will draw to the screen
-    sf::CircleShape circle(50); // create a circle shape with radius 50
-    circle.setFillColor(sf::Color::Green); // set the circle color to green
-    circle.setPosition(
-        {300.0f, 300.0f});         // set the top-left position of the circle
-    float circleMoveSpeed = 0.01f; // we will use this to move the circle later
+    // set the window size according to the configs (first element in the list)
+    auto config = configs.begin();
+    sf::Vector2u windowSize = {std::stoi(config->at(1)),
+                               std::stoi(config->at(2))};
+    sf::RenderWindow window(sf::VideoMode(windowSize), "SFML works!");
 
-    // let's load a font so we can display some text
-    sf::Font myFont;
-
-    // attempt to load the font from a file
-    if (!myFont.openFromFile("./fonts/PlayfairDisplay-Regular.ttf"))
+    // set the font according to the configs (second element in the list)
+    ++config;
+    myFont font;
+    if (!font.fontData.openFromFile("./Assignment 1/" + config->at(1)))
     {
         std::cerr << "Failed to load font!" << std::endl;
         exit(-1);
     }
+    font.size = stoi(config->at(2));
+    font.color = sf::Color(stoi(config->at(3)), stoi(config->at(4)),
+                           stoi(config->at(5)), 255);
 
-    // set up the text object that will be drawn to the screen
-    sf::Text text(
-        myFont, "Sample Text",
-        24); // changed the order, font is first then the text, then the size
-
-    // position the top-left corner of the text so that the text aligns on the
-    // bottom text character size is in pixels, so move the text up from the
-    // bottom by its height
-    text.setPosition({0, wHeight - (float)text.getCharacterSize()});
+    // initialize the list of myShapes
+    ++config;
+    auto shapesVec = initShapesVec(config, configs, font);
 
     while (window.isOpen())
     {
@@ -46,28 +223,24 @@ int main(int argc, char *argv[])
             {
                 window.close();
             }
-            else if (const auto *keyPressed =
-                         event->getIf<sf::Event::KeyPressed>())
-            {
-                std::cout << "Key pressed with code = "
-                          << (int)keyPressed->scancode << std::endl;
+            // else if (const auto *keyPressed =
+            //              event->getIf<sf::Event::KeyPressed>())
+            // {
+            //     std::cout << "Key pressed with code = "
+            //               << (int)keyPressed->scancode << std::endl;
 
-                if (keyPressed->scancode == sf::Keyboard::Scancode::X)
-                {
-                    // reverse the direction of the circle on the screen
-                    circleMoveSpeed *= -1.0f;
-                }
-            }
+            //     if (keyPressed->scancode == sf::Keyboard::Scancode::X)
+            //     {
+            //         // reverse the direction of the circle on the screen
+            //         circleMoveSpeed *= -1.0f;
+            //     }
+            // }
         } // end event loop
 
-        // basic animation - move each frame if it's still in frame
-        circle.setPosition(circle.getPosition() -
-                           sf::Vector2f{circleMoveSpeed, circleMoveSpeed});
+        // update positions and handle collisions
+        updateShapes(shapesVec, window);
 
         // render the window
-        window.clear();      // clear to recreate/redraw from scratch
-        window.draw(circle); // draw our two objects
-        window.draw(text);
-        window.display(); // display the window.
+        renderShapes(shapesVec, window, font);
     }
 }

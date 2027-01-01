@@ -11,12 +11,12 @@
             ]
         },
         {
-            "label": "Build SFML App",
+            "label": "Build A1",
             "type": "shell",
             "command": "C:/MSYS2/mingw64/bin/g++.exe",
             "args": [
                 "-g",
-                "main.cpp",
+                "Assignment 1/main.cpp",
                 "-o",
                 "${workspaceFolder}/app.exe",
                 "-lsfml-graphics",
