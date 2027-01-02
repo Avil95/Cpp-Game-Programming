@@ -18,7 +18,7 @@
                 "-g",
                 "Assignment 1/main.cpp",
                 "-o",
-                "${workspaceFolder}/app.exe",
+                "${workspaceFolder}/Assignment 1/A1.exe",
                 "-lsfml-graphics",
                 "-lsfml-window",
                 "-lsfml-system"

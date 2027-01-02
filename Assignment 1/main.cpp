@@ -1,8 +1,11 @@
 #include <SFML/Graphics.hpp>
+#include <cstdint>
 #include <fstream>
 #include <iostream>
 #include <list>
+#include <memory>
 #include <sstream>
+#include <vector>
 
 enum shapeTag
 {
@@ -19,9 +22,9 @@ struct myFont
 
 struct myShape
 {
-    sf::Text label;
     sf::Vector2f vel;
     shapeTag type;
+    sf::Text label;
 
     myShape(shapeTag t, const myFont &f) : type(t), label(f.fontData)
     {
@@ -57,7 +60,7 @@ std::list<std::vector<std::string>> readConfig()
 {
     std::list<std::vector<std::string>> configs;
 
-    std::string configFilename = "Assignment 1/config.txt";
+    std::string configFilename = "config.txt";
     std::ifstream file(configFilename);
     if (!file.is_open())
     {
@@ -75,6 +78,8 @@ std::list<std::vector<std::string>> readConfig()
         {
             lineVec.push_back(word);
         }
+        if (lineVec.empty())
+            continue;
         // for (auto token : lineVec)
         // {
         //     std::cout << token << " ";
@@ -84,7 +89,9 @@ std::list<std::vector<std::string>> readConfig()
         {
             configs.push_front(std::move(lineVec));
         }
-        else if ((lineVec[0] == "Font") && !configs.empty())
+        else if ((lineVec[0] == "Font") &&
+                 !configs.empty()) // breaks if Font is first line, guarranteed
+                                   // not to be the case.
         {
             configs.insert(std::next(configs.begin()), std::move(lineVec));
         }
@@ -109,8 +116,8 @@ initShapesVec(std::list<std::vector<std::string>>::iterator &config,
                                 std::stof(config->at(3))};
         sf::Vector2f initVel = {std::stof(config->at(4)),
                                 std::stof(config->at(5))};
-        sf::Color color(stoi(config->at(6)), stoi(config->at(7)),
-                        stoi(config->at(8)), 255);
+        sf::Color color(std::stoi(config->at(6)), std::stoi(config->at(7)),
+                        std::stoi(config->at(8)), 255);
         if (shapeType == "Rectangle")
         {
             sf::Vector2f sizeRect = {std::stof(config->at(9)),
@@ -118,6 +125,10 @@ initShapesVec(std::list<std::vector<std::string>>::iterator &config,
             auto rect = std::make_shared<myRect>(sizeRect, f);
             rect->getSFMLShape().setPosition(initPos);
             rect->label.setString(shapeName);
+            sf::FloatRect labelBounds = rect->label.getLocalBounds();
+            rect->label.setOrigin(
+                {labelBounds.size.x / 2 + labelBounds.position.x,
+                 labelBounds.size.y / 2 + labelBounds.position.y});
             rect->vel = initVel;
             rect->getSFMLShape().setFillColor(color);
             shapesVec.push_back(rect);
@@ -128,6 +139,10 @@ initShapesVec(std::list<std::vector<std::string>>::iterator &config,
             auto circle = std::make_shared<myCircle>(radius, f);
             circle->getSFMLShape().setPosition(initPos);
             circle->label.setString(shapeName);
+            sf::FloatRect labelBounds = circle->label.getLocalBounds();
+            circle->label.setOrigin(
+                {labelBounds.size.x / 2 + labelBounds.position.x,
+                 labelBounds.size.y / 2 + labelBounds.position.y});
             circle->vel = initVel;
             circle->getSFMLShape().setFillColor(color);
             shapesVec.push_back(circle);
@@ -145,7 +160,7 @@ initShapesVec(std::list<std::vector<std::string>>::iterator &config,
 void updateShapes(std::vector<std::shared_ptr<myShape>> &shapesVec,
                   sf::RenderWindow &window)
 {
-    for (auto shape : shapesVec)
+    for (const auto &shape : shapesVec)
     {
         // position and wall collision math
         sf::Vector2f oldPos = shape->getSFMLShape().getPosition();
@@ -166,19 +181,16 @@ void updateShapes(std::vector<std::shared_ptr<myShape>> &shapesVec,
 
         // text positioning
         sf::FloatRect labelbounds = shape->label.getLocalBounds();
-        shape->label.setPosition({updatedPos.x - labelbounds.size.x / 2 +
-                                      shapeSize.x / 2 - labelbounds.position.x,
-                                  updatedPos.y - labelbounds.size.y / 2 +
-                                      shapeSize.y / 2 -
-                                      labelbounds.position.y});
+        shape->label.setPosition(
+            {updatedPos.x + shapeSize.x / 2, updatedPos.y + shapeSize.y / 2});
     }
 }
 
-void renderShapes(std::vector<std::shared_ptr<myShape>> &shapesVec,
-                  sf::RenderWindow &window, const myFont &font)
+void renderShapes(const std::vector<std::shared_ptr<myShape>> &shapesVec,
+                  sf::RenderWindow &window)
 {
-    window.clear();              // clear to recreate/redraw from scratch
-    for (auto shape : shapesVec) // draw our shapes
+    window.clear();                     // clear to recreate/redraw from scratch
+    for (const auto &shape : shapesVec) // draw our shapes
     {
         window.draw(shape->getSFMLShape());
         window.draw(shape->label);
@@ -196,18 +208,19 @@ int main(int argc, char *argv[])
     sf::Vector2u windowSize = {std::stoi(config->at(1)),
                                std::stoi(config->at(2))};
     sf::RenderWindow window(sf::VideoMode(windowSize), "SFML works!");
+    window.setFramerateLimit(60);
 
     // set the font according to the configs (second element in the list)
     ++config;
     myFont font;
-    if (!font.fontData.openFromFile("./Assignment 1/" + config->at(1)))
+    if (!font.fontData.openFromFile("./" + config->at(1)))
     {
         std::cerr << "Failed to load font!" << std::endl;
         exit(-1);
     }
-    font.size = stoi(config->at(2));
-    font.color = sf::Color(stoi(config->at(3)), stoi(config->at(4)),
-                           stoi(config->at(5)), 255);
+    font.size = std::stoi(config->at(2));
+    font.color = sf::Color(std::stoi(config->at(3)), std::stoi(config->at(4)),
+                           std::stoi(config->at(5)), 255);
 
     // initialize the list of myShapes
     ++config;
@@ -241,6 +254,6 @@ int main(int argc, char *argv[])
         updateShapes(shapesVec, window);
 
         // render the window
-        renderShapes(shapesVec, window, font);
+        renderShapes(shapesVec, window);
     }
 }
